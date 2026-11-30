@@ -4,6 +4,7 @@
 
 ### Changed
 - Validate TLS certificates using the JVM trust store in HttpClient (reported by Dickson Wu, SEAL & CertiK). Users behind TLS-inspecting proxies must add their CA to the JVM trust store
+- Reject archive entries outside the target folder when extracting drivers (zip slip)
 
 
 ## [6.4.0] - 2026-09-23

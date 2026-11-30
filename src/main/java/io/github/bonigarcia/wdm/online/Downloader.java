@@ -40,6 +40,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.List;
@@ -218,7 +219,7 @@ public class Downloader {
                 log.trace("Unzipping {} (size: {} KB, compressed size: {} KB)",
                         name, size, compressedSize);
 
-                file = new File(compressedFile.getParentFile(), name);
+                file = resolveEntry(compressedFile.getParentFile(), name);
                 if (!file.exists() || config.isForceDownload()) {
                     if (name.endsWith("/")) {
                         file.mkdirs();
@@ -271,7 +272,7 @@ public class Downloader {
     }
 
     public void unTarGz(File tarGzFile) throws IOException {
-        String destDir = tarGzFile.getParent();
+        File destDir = tarGzFile.getParentFile();
         TarArchiveEntry entry = null;
         TarArchiveEntry[] subEntries = null;
         File subEntryFile = null;
@@ -279,10 +280,7 @@ public class Downloader {
                 GZIPInputStream gis = new GZIPInputStream(fis);
                 TarArchiveInputStream taris = new TarArchiveInputStream(gis);) {
             while ((entry = taris.getNextEntry()) != null) {
-                StringBuilder entryFileName = new StringBuilder();
-                entryFileName.append(destDir).append(File.separator)
-                        .append(entry.getName());
-                File entryFile = new File(entryFileName.toString());
+                File entryFile = resolveEntry(destDir, entry.getName());
                 if (entry.isDirectory()) {
                     if (!entryFile.exists()) {
                         entryFile.mkdir();
@@ -291,7 +289,7 @@ public class Downloader {
                     for (int i = 0; i < subEntries.length; i++) {
                         try (OutputStream out = new FileOutputStream(
                                 subEntryFile)) {
-                            subEntryFile = new File(entryFileName.toString(),
+                            subEntryFile = resolveEntry(entryFile,
                                     subEntries[i].getName());
                             IOUtils.copy(taris, out);
                         }
@@ -306,6 +304,17 @@ public class Downloader {
                 }
             }
         }
+    }
+
+    private File resolveEntry(File folder, String entryName) {
+        // Prevent writing outside the target folder (zip slip)
+        Path target = folder.toPath().toAbsolutePath().normalize();
+        File file = new File(folder, entryName);
+        if (!file.toPath().toAbsolutePath().normalize().startsWith(target)) {
+            throw new WebDriverManagerException("Archive entry " + entryName
+                    + " is outside the target folder " + folder);
+        }
+        return file;
     }
 
     protected void setFileExecutable(File file) {
