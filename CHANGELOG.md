@@ -1,8 +1,8 @@
 # Changelog
 
-## [6.4.1] - Unreleased
+## [6.4.1] - 2026-09-30
 
-### Security
+### Changed
 - Validate TLS certificates using the JVM trust store in HttpClient (reported by Dickson Wu, SEAL & CertiK). Users behind TLS-inspecting proxies must add their CA to the JVM trust store
 
 
