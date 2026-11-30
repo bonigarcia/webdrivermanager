@@ -40,8 +40,8 @@ class EdgeReadVersionTest {
 
     @Test
     void edgeVersionsTest() {
-        String[] expectedVersions = { "119.0.2151.97", "122.0.2334.0",
-                "127.0.2651.74" };
+        String[] expectedVersions = { "158.0.4370.45", "159.0.4402.13",
+                "160.0.4426.0" };
         List<String> driverVersions = WebDriverManager.edgedriver()
                 .getDriverVersions();
 
