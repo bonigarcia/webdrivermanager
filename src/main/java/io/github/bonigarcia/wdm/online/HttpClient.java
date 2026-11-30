@@ -33,16 +33,11 @@ import java.net.InetSocketAddress;
 import java.net.MalformedURLException;
 import java.net.Proxy;
 import java.net.URL;
-import java.security.cert.CertificateException;
-import java.security.cert.X509Certificate;
 import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.util.StringTokenizer;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
-
-import javax.net.ssl.HostnameVerifier;
-import javax.net.ssl.SSLContext;
 
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.auth.Credentials;
@@ -62,8 +57,6 @@ import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.HttpHost;
-import org.apache.hc.core5.ssl.SSLContexts;
-import org.apache.hc.core5.ssl.TrustStrategy;
 import org.brotli.dec.BrotliInputStream;
 import org.slf4j.Logger;
 
@@ -91,19 +84,9 @@ public class HttpClient implements Closeable {
         try {
             setupProxyIfRequired(builder);
 
-            HostnameVerifier allHostsValid = (hostname, session) -> hostname
-                    .equalsIgnoreCase(session.getPeerHost());
-            SSLContext sslContext = SSLContexts.custom()
-                    .loadTrustMaterial(null, new TrustStrategy() {
-                        @Override
-                        public boolean isTrusted(X509Certificate[] chain,
-                                String authType) throws CertificateException {
-                            return true;
-                        }
-                    }).build();
-
-            DefaultClientTlsStrategy dcts = new DefaultClientTlsStrategy(
-                    sslContext, allHostsValid);
+            // Use the JVM trust store and standard hostname verification
+            DefaultClientTlsStrategy dcts = DefaultClientTlsStrategy
+                    .createSystemDefault();
             PoolingHttpClientConnectionManager cm = PoolingHttpClientConnectionManagerBuilder
                     .create().setTlsSocketStrategy(dcts).build();
             cm.setDefaultConnectionConfig(ConnectionConfig.custom()
