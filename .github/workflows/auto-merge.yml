@@ -1,38 +1,47 @@
 name: Dependabot auto-merge
+
+# Merges the Dependabot PRs once the "build" workflow has passed on them. PRs
+# with a failing build are left open to be reviewed by hand.
+
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [ build ]
+    types: [ completed ]
 
 permissions:
   contents: write
   pull-requests: write
 
 jobs:
-  enable_auto_merge:
+  auto_merge:
     runs-on: ubuntu-latest
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    if: >
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.actor.login == 'dependabot[bot]'
+      && github.event.workflow_run.head_repository.full_name == github.repository
     steps:
-      - name: Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-      - name: Enable auto-merge for Dependabot PRs
-        run: |
-          max_retries=10
-          retry_count=0
-          sleep_duration=1
-          while ! gh pr merge "$PR_URL" --auto --squash; do
-              retry_count=$((retry_count+1))
-              if [ $retry_count -ge $max_retries ]; then
-                  echo "Command failed after $retry_count attempts."
-                  exit 1
-              fi
-              echo "Command failed. Retrying in $sleep_duration seconds..."
-              sleep $sleep_duration
-              sleep_duration=$((sleep_duration * 2))
-          done
-          echo "Command succeeded after $retry_count attempts."
+      - name: Merge the PR if its head is still the tested commit
         env:
-          PR_URL: ${{github.event.pull_request.html_url}}
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(gh pr list --head "$HEAD_BRANCH" --state open \
+              --json number,headRefOid \
+              --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number")
+          if [ -z "$pr" ]; then
+              echo "No open PR for $HEAD_BRANCH at $HEAD_SHA"
+              exit 0
+          fi
+
+          # Retry, since several PRs can be merged at the same time
+          for delay in 5 10 20 40 0; do
+              if gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA"; then
+                  exit 0
+              fi
+              sleep "$delay"
+          done
+          echo "PR $pr could not be merged"
+          exit 1
