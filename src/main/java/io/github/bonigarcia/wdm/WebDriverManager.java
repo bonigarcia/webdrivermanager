@@ -87,6 +87,7 @@ import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import javax.xml.XMLConstants;
@@ -102,6 +103,9 @@ import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.bidi.webextension.ExtensionPath;
+import org.openqa.selenium.bidi.webextension.InstallExtensionParameters;
+import org.openqa.selenium.bidi.webextension.WebExtension;
 import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.chromium.ChromiumOptions;
 import org.openqa.selenium.edge.EdgeOptions;
@@ -1764,8 +1768,11 @@ public abstract class WebDriverManager {
             String remoteAddress = config().getRemoteAddress();
             Path extensionPath = null;
             boolean watcher = watchEnabled || displayEnabled;
+            boolean watcherWithBiDi = watcher && isNullOrEmpty(remoteAddress)
+                    && isBrowserWatcherInstalledWithBiDi();
             if (watcher) {
-                extensionPath = getBrowserWatcherAsPath();
+                extensionPath = watcherWithBiDi ? getBrowserWatcherAsFolder()
+                        : getBrowserWatcherAsPath();
 
                 Capabilities caps = Optional.ofNullable(capabilities)
                         .orElse(getCapabilities());
@@ -1774,7 +1781,8 @@ public abstract class WebDriverManager {
                 case OPERA:
                 case CHROMIUM:
                 case EDGE:
-                    initBrowserWatcherForChromium(extensionPath, caps);
+                    initBrowserWatcherForChromium(extensionPath, caps,
+                            watcherWithBiDi);
                     break;
                 case FIREFOX:
                     log.trace(
@@ -1804,6 +1812,9 @@ public abstract class WebDriverManager {
                 WebDriver augmentedDriver = new Augmenter().augment(driver);
                 ((HasExtensions) augmentedDriver)
                         .installExtension(extensionPath, true);
+            } else if (watcherWithBiDi) {
+                new WebExtension(driver).install(new InstallExtensionParameters(
+                        new ExtensionPath(extensionPath.toString())));
             }
 
         } catch (Exception e) {
@@ -1817,8 +1828,32 @@ public abstract class WebDriverManager {
         return driver;
     }
 
+    /*
+     * As of version 142, Chrome ignores the extensions loaded from the command
+     * line. Therefore, they are installed using WebDriver BiDi in local Chrome
+     * and Edge when the Selenium version in the classpath supports it.
+     */
+    protected boolean isBrowserWatcherInstalledWithBiDi() {
+        DriverManagerType managerType = getDriverManagerType();
+        if (isUsingDocker() || (managerType != CHROME && managerType != EDGE)
+                || (isNumeric(resolvedBrowserVersion)
+                        && parseInt(resolvedBrowserVersion) < 142)
+                || Config.class
+                        .getResource(getBrowserWatcherFolderName()) == null) {
+            return false;
+        }
+        try {
+            Class.forName(
+                    "org.openqa.selenium.bidi.webextension.WebExtension");
+            return true;
+        } catch (ClassNotFoundException e) {
+            log.debug("WebExtension (BiDi) not available in Selenium");
+            return false;
+        }
+    }
+
     protected void initBrowserWatcherForChromium(Path extensionPath,
-            Capabilities caps) {
+            Capabilities caps, boolean installedWithBiDi) {
         DriverManagerType managerType = getDriverManagerType();
         LoggingPreferences logs = new LoggingPreferences();
         logs.enable(LogType.BROWSER, Level.ALL);
@@ -1831,10 +1866,38 @@ public abstract class WebDriverManager {
                 && Integer.parseInt(resolvedBrowserVersion) < 112
                         ? "--whitelisted-extension-id="
                         : "--allowlisted-extension-id=";
+        if (installedWithBiDi) {
+            ((ChromiumOptions<?>) caps).setCapability("webSocketUrl", true);
+            capabilities = ((ChromiumOptions<?>) caps).addArguments(
+                    allowExtensionFlag + BROWSER_WATCHER_ID,
+                    "--remote-debugging-pipe",
+                    "--enable-unsafe-extension-debugging");
+            return;
+        }
         ((ChromiumOptions<?>) caps).addExtensions(extensionPath.toFile());
         capabilities = ((ChromiumOptions<?>) caps).addArguments(
                 allowExtensionFlag + BROWSER_WATCHER_ID,
                 "--disable-features=DisableLoadExtensionCommandLineSwitch");
+    }
+
+    protected String getBrowserWatcherFolderName() {
+        return String.format("/browserwatcher-%s.zip",
+                getBrowserWatcherVersion());
+    }
+
+    protected Path getBrowserWatcherAsFolder() throws IOException {
+        Path folder = Files.createTempDirectory("browserwatcher");
+        try (ZipInputStream zipInputStream = new ZipInputStream(Config.class
+                .getResourceAsStream(getBrowserWatcherFolderName()))) {
+            ZipEntry entry;
+            while ((entry = zipInputStream.getNextEntry()) != null) {
+                Path file = folder.resolve(entry.getName());
+                Files.createDirectories(file.getParent());
+                Files.copy(zipInputStream, file);
+            }
+        }
+        FileUtils.forceDeleteOnExit(folder.toFile());
+        return folder;
     }
 
     protected Path getBrowserWatcherAsPath() throws IOException {
