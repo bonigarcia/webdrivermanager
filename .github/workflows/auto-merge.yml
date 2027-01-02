@@ -18,21 +18,26 @@ jobs:
     if: >
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.actor.login == 'dependabot[bot]'
       && github.event.workflow_run.head_repository.full_name == github.repository
     steps:
       - name: Merge the PR if its head is still the tested commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          pr=$(gh pr list --head "$HEAD_BRANCH" --state open \
-              --json number,headRefOid \
-              --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number")
-          if [ -z "$pr" ]; then
-              echo "No open PR for $HEAD_BRANCH at $HEAD_SHA"
+          # The actor of an event can be forged, so check who opened the PR and
+          # that its last commit is signed by Dependabot
+          bot="dependabot[bot]"
+          author=$(gh api "repos/$GH_REPO/commits/$HEAD_SHA" \
+              --jq 'select(.commit.verification.verified) | .author.login')
+          pr=$(gh api "repos/$GH_REPO/commits/$HEAD_SHA/pulls" \
+              --jq ".[] | select(.state == \"open\"
+                  and .user.login == \"$bot\"
+                  and .head.repo.full_name == \"$GH_REPO\"
+                  and .head.sha == \"$HEAD_SHA\") | .number")
+          if [ "$author" != "$bot" ] || [ -z "$pr" ]; then
+              echo "No open Dependabot PR at $HEAD_SHA"
               exit 0
           fi
 
