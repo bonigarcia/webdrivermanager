@@ -1815,6 +1815,8 @@ public abstract class WebDriverManager {
             } else if (watcherWithBiDi) {
                 new WebExtension(driver).install(new InstallExtensionParameters(
                         new ExtensionPath(extensionPath.toString())));
+                // Discard the log entry that BiDi writes when the session starts
+                driver.manage().logs().get(LogType.BROWSER);
             }
 
         } catch (Exception e) {
