@@ -52,6 +52,7 @@ import static org.apache.commons.io.FilenameUtils.removeExtension;
 import static org.apache.commons.io.FilenameUtils.separatorsToUnix;
 import static org.apache.commons.lang3.StringUtils.isNumeric;
 import static org.apache.commons.lang3.SystemUtils.IS_OS_LINUX;
+import static org.apache.commons.lang3.SystemUtils.IS_OS_WINDOWS;
 import static org.slf4j.LoggerFactory.getLogger;
 
 import java.io.BufferedReader;
@@ -70,6 +71,8 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1888,12 +1891,22 @@ public abstract class WebDriverManager {
     }
 
     protected Path getBrowserWatcherAsFolder() throws IOException {
-        Path folder = Files.createTempDirectory("browserwatcher");
+        // Only accessible by the current user (Windows uses per-user folders)
+        FileAttribute<?>[] ownerOnly = IS_OS_WINDOWS ? new FileAttribute<?>[0]
+                : new FileAttribute<?>[] {
+                        PosixFilePermissions.asFileAttribute(
+                                PosixFilePermissions.fromString("rwx------")) };
+        Path folder = Files.createTempDirectory("browserwatcher", ownerOnly)
+                .normalize();
         try (ZipInputStream zipInputStream = new ZipInputStream(Config.class
                 .getResourceAsStream(getBrowserWatcherFolderName()))) {
             ZipEntry entry;
             while ((entry = zipInputStream.getNextEntry()) != null) {
-                Path file = folder.resolve(entry.getName());
+                Path file = folder.resolve(entry.getName()).normalize();
+                if (!file.startsWith(folder)) {
+                    throw new IOException("Zip entry out of target folder: "
+                            + entry.getName());
+                }
                 Files.createDirectories(file.getParent());
                 Files.copy(zipInputStream, file);
             }
