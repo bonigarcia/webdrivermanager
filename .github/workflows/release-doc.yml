@@ -23,12 +23,14 @@ jobs:
         git config user.name "Boni Garcia"
         git config user.email "boni.garcia@uc3m.es"
     - name: Update doc
+      env:
+        RELEASE_VERSION: ${{ inputs.release_version }}
       run: |
-        mvn site -Ddoc.version=${{ inputs.release_version }}
+        mvn site "-Ddoc.version=${RELEASE_VERSION}"
         git add docs
-        git commit -m "Update docs for release ${{ inputs.release_version }}" -a
+        git commit -m "Update docs for release ${RELEASE_VERSION}" -a
     - name: Push changes
-      uses: ad-m/github-push-action@master
+      uses: ad-m/github-push-action@7fba72704ad2db819788db8f2d9e7d1dfbebe089 # master
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         branch: ${{ github.ref }}

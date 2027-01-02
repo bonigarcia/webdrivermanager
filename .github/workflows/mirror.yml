@@ -14,10 +14,11 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
     - name: Read api.github.com and filter response
+      env:
+        TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         set -euo pipefail
         cd docs/mirror
-        TOKEN="${{ secrets.GITHUB_TOKEN }}"
         # Function to fetch ALL releases for a repo using pagination
         fetch_releases () {
           local repo="$1"   # e.g. "mozilla/geckodriver"
@@ -30,7 +31,7 @@ jobs:
           while true; do
             echo "Fetching $repo page $page..."
             # Get one page of releases (up to 100 per page)
-            resp=$(curl -fsSL \
+            resp=$(curl --proto "=https" -fsSL \
               -H "Authorization: Bearer $TOKEN" \
               "https://api.github.com/repos/$repo/releases?per_page=100&page=${page}")
             # Stop when the page is empty: []
@@ -63,7 +64,7 @@ jobs:
         fi
     - name: Push changes
       if: steps.git.outputs.commit == 'true'
-      uses: ad-m/github-push-action@master
+      uses: ad-m/github-push-action@7fba72704ad2db819788db8f2d9e7d1dfbebe089 # master
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         branch: ${{ github.ref }}

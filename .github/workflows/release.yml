@@ -23,12 +23,17 @@ jobs:
         git config user.name "Boni Garcia"
         git config user.email "boni.garcia@uc3m.es"
     - name: Import GPG key
+      env:
+        GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       run: |
-        echo "${{ secrets.GPG_PRIVATE_KEY }}" | gpg --batch --import
+        echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
         mkdir -p ~/.gnupg
         echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
         gpgconf --kill gpg-agent || true
     - name: Configure Maven settings
+      env:
+        MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+        MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
       run: |
         mkdir -p ~/.m2
         cat > ~/.m2/settings.xml <<EOF
@@ -38,31 +43,34 @@ jobs:
           <servers>
             <server>
               <id>central</id>
-              <username>${{ secrets.MAVEN_USERNAME }}</username>
-              <password>${{ secrets.MAVEN_PASSWORD }}</password>
+              <username>${MAVEN_USERNAME}</username>
+              <password>${MAVEN_PASSWORD}</password>
             </server>
           </servers>
         </settings>
         EOF
     - name: Make release in Maven Central
       env:
+        RELEASE_VERSION: ${{ inputs.release_version }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       run: |
         mvn --batch-mode clean release:clean release:prepare release:perform \
-            -DreleaseVersion=${{ inputs.release_version }} \
+            "-DreleaseVersion=${RELEASE_VERSION}" \
             -DautoVersionSubmodules=true \
-            -Dscm.url=https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git \
-            -Dscm.developerConnection=https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git \
+            "-Dscm.url=https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "-Dscm.developerConnection=https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             -Darguments="-DskipTests -Dgpg.executable=gpg"
     - name: Generate fat JAR
+      env:
+        RELEASE_VERSION: ${{ inputs.release_version }}
       run: |
-        mvn versions:set -DnewVersion=${{ inputs.release_version }}
+        mvn versions:set "-DnewVersion=${RELEASE_VERSION}"
         mvn compile assembly:single
         mv target/*fat*.jar docker
         mvn versions:revert
     - name: Make release in GitHub
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
         tag_name: webdrivermanager-${{ inputs.release_version }}
@@ -71,14 +79,14 @@ jobs:
         files: |
           docker/webdrivermanager-${{ inputs.release_version }}-fat.jar
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
     - name: Log in to DockerHub
-      uses: docker/login-action@v4.8.0
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         username: bonigarcia
         password: ${{ secrets.DOCKERHUB_PASSWORD }}
     - name: Build and push Docker image
-      uses: docker/build-push-action@v7
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: ./docker
         push: true
@@ -86,12 +94,14 @@ jobs:
         build-args: |
           VERSION=${{ inputs.release_version }}
     - name: Update doc
+      env:
+        RELEASE_VERSION: ${{ inputs.release_version }}
       run: |
-        mvn site -Ddoc.version=${{ inputs.release_version }}
+        mvn site "-Ddoc.version=${RELEASE_VERSION}"
         git add docs
-        git commit -m "Update docs for release ${{ inputs.release_version }}" -a
+        git commit -m "Update docs for release ${RELEASE_VERSION}" -a
     - name: Push changes
-      uses: ad-m/github-push-action@master
+      uses: ad-m/github-push-action@7fba72704ad2db819788db8f2d9e7d1dfbebe089 # master
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         branch: ${{ github.ref }}

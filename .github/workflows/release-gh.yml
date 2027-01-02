@@ -19,11 +19,13 @@ jobs:
         java-version: 17
         cache: 'maven'
     - name: Generate fat jar
+      env:
+        RELEASE_VERSION: ${{ inputs.release_version }}
       run: |
-        mvn versions:set -DnewVersion=${{ inputs.release_version }}
+        mvn versions:set "-DnewVersion=${RELEASE_VERSION}"
         mvn compile assembly:single
     - name: Make release in GitHub
-      uses: softprops/action-gh-release@v3
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
         tag_name: webdrivermanager-${{ inputs.release_version }}

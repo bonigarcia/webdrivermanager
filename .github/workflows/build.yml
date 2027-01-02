@@ -67,7 +67,7 @@ jobs:
 
     - name: Run tests on Linux
       if: matrix.os == 'ubuntu-latest'
-      uses: nick-invision/retry@v4.0.0
+      uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
       with:
         timeout_minutes: 30
         max_attempts: 3
@@ -79,7 +79,7 @@ jobs:
 
     - name: Run tests on Windows and macOS
       if: matrix.os != 'ubuntu-latest'
-      uses: nick-invision/retry@v4.0.0
+      uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
       with:
         timeout_minutes: 30
         max_attempts: 3
@@ -101,7 +101,7 @@ jobs:
         success()
         && matrix.os == 'ubuntu-latest'
         && github.event_name != 'pull_request'
-      uses: codecov/codecov-action@v7.2.0
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
 
     - name: Store recordings on Linux
       if: always() && matrix.os == 'ubuntu-latest'
